@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { FaHeart, FaUsers, FaChartBar, FaArrowUp, FaEye, FaDownload, FaClock, FaFire, FaStar, FaBolt, FaMapMarkerAlt, FaUserClock } from 'react-icons/fa';
+import { FaHeart, FaUsers, FaChartBar, FaArrowUp, FaEye, FaDownload, FaClock, FaFire, FaStar, FaBolt, FaMapMarkerAlt, FaUserClock, FaCheck } from 'react-icons/fa';
 import Link from 'next/link';
 
 interface WishlistProperty {
@@ -86,6 +86,20 @@ interface WishlistStats {
     }>;
   };
 }
+
+const SHELL = 'cobalt-page';
+
+// One shared ramp for list dots, mirroring the dashboard's legend colors.
+const DOTS = [
+  '--color-accent-deep', '--color-accent-2', '--color-accent', '--color-glyph-3',
+  '--color-glyph-4', '--color-graphite-muted', '--color-ink-2', '--color-muted',
+];
+
+const PRIORITY_DOTS: Record<string, string> = {
+  High: '--color-error',
+  Medium: '--color-glyph-4',
+  Low: '--color-rule-2',
+};
 
 export default function WishlistAnalyticsPage() {
   const [stats, setStats] = useState<WishlistStats | null>(null);
@@ -255,7 +269,7 @@ export default function WishlistAnalyticsPage() {
       ])
     ];
 
-    const csvContent = csvData.map(row => 
+    const csvContent = csvData.map(row =>
       Array.isArray(row) ? row.map(cell => `"${cell || ''}"`).join(',') : `"${row}"`
     ).join('\n');
 
@@ -270,24 +284,13 @@ export default function WishlistAnalyticsPage() {
     window.URL.revokeObjectURL(url);
   };
 
-  // Get engagement color
-  const getEngagementColor = (range: string) => {
-    const colors = {
-      '1-5': 'bg-yellow-100 text-yellow-800',
-      '6-10': 'bg-blue-100 text-blue-800',
-      '11-20': 'bg-green-100 text-green-800',
-      '20+': 'bg-purple-100 text-purple-800'
-    };
-    return colors[range as keyof typeof colors] || 'bg-gray-100 text-gray-800';
-  };
-
   // Auto-refresh functionality
   useEffect(() => {
     fetchWishlistStats();
 
     // Set up auto-refresh interval
     let refreshInterval: NodeJS.Timeout;
-    
+
     if (autoRefreshEnabled) {
       refreshInterval = setInterval(() => {
         fetchWishlistStats(true); // Background refresh
@@ -306,7 +309,7 @@ export default function WishlistAnalyticsPage() {
   const formatLastUpdated = (date: Date) => {
     const now = new Date();
     const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-    
+
     if (diffInSeconds < 60) {
       return `${diffInSeconds} seconds ago`;
     } else if (diffInSeconds < 3600) {
@@ -322,13 +325,21 @@ export default function WishlistAnalyticsPage() {
 
   if (isLoading && !stats) {
     return (
-      <div data-theme="cobalt" className="cobalt-page">
+      <div data-theme="cobalt" className={SHELL}>
         <header className="page-head">
           <div>
             <div className="admin-skeleton h-7 w-52 mb-2" />
             <div className="admin-skeleton h-4 w-80" />
           </div>
         </header>
+        <div className="stat-grid">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="panel stat">
+              <div className="admin-skeleton h-3 w-24 mb-4" />
+              <div className="admin-skeleton h-8 w-16" />
+            </div>
+          ))}
+        </div>
         <div className="panel">
           <div className="admin-skeleton h-64 w-full" />
         </div>
@@ -338,7 +349,7 @@ export default function WishlistAnalyticsPage() {
 
   if (error && !stats) {
     return (
-      <div data-theme="cobalt" className="cobalt-page">
+      <div data-theme="cobalt" className={SHELL}>
         <header className="page-head">
           <div>
             <h1 className="page-title">Wishlist analytics</h1>
@@ -361,7 +372,7 @@ export default function WishlistAnalyticsPage() {
 
   if (!stats) {
     return (
-      <div data-theme="cobalt" className="cobalt-page">
+      <div data-theme="cobalt" className={SHELL}>
         <header className="page-head">
           <div>
             <h1 className="page-title">Wishlist analytics</h1>
@@ -379,546 +390,540 @@ export default function WishlistAnalyticsPage() {
     );
   }
 
+  const engagementPct = safePercent(stats.usersWithWishlists, stats.totalUsers);
+  const highPct = safePercent(stats.wishlistsByPriority.high, stats.totalWishlistItems);
+
+  const statCards = [
+    {
+      label: 'Total Users',
+      value: stats.totalUsers,
+      icon: <FaUsers size={14} aria-hidden="true" />,
+      foot: `${stats.usersWithWishlists} with wishlists (${engagementPct}%)`,
+      share: engagementPct,
+    },
+    {
+      label: 'Total Wishlist Items',
+      value: stats.totalWishlistItems,
+      icon: <FaHeart size={14} aria-hidden="true" />,
+      foot: `Avg ${stats.averageWishlistSize} per user`,
+      share: null,
+    },
+    {
+      label: 'High Priority Items',
+      value: stats.wishlistsByPriority.high,
+      icon: <FaStar size={14} aria-hidden="true" />,
+      foot: `${highPct}% of total`,
+      share: highPct,
+    },
+    {
+      label: 'Engagement Rate',
+      value: `${engagementPct}%`,
+      icon: <FaArrowUp size={14} aria-hidden="true" />,
+      foot: 'Users with active wishlists',
+      share: engagementPct,
+    },
+  ];
+
+  const priorityRows = [
+    { label: 'High priority', count: stats.wishlistsByPriority.high },
+    { label: 'Medium priority', count: stats.wishlistsByPriority.medium },
+    { label: 'Low priority', count: stats.wishlistsByPriority.low },
+  ];
+
+  const engagementRows = Object.entries(stats.userEngagementMetrics.engagementDistribution);
+
+  const todayMetrics = [
+    { label: 'Total activities', value: stats.activityTrends.totalActivitiesToday },
+    { label: 'Properties added', value: stats.activityTrends.addActionsToday },
+    { label: 'Properties removed', value: stats.activityTrends.removeActionsToday },
+  ];
+
+  const lastHourMetrics = [
+    { label: 'Active users', value: stats.realTimeMetrics.activeUsersLastHour },
+    { label: 'Properties added', value: stats.realTimeMetrics.propertiesAddedLastHour },
+    { label: 'Properties removed', value: stats.realTimeMetrics.propertiesRemovedLastHour },
+  ];
+
   return (
-    <>
-      <div data-theme="cobalt" className="cobalt-page space-y-6">
-        {/* Header */}
-        <header className="page-head">
-          <div>
-            <h1 className="page-title">Wishlist analytics</h1>
-            <p className="page-sub">Real-time insights into user preferences and property popularity</p>
-            {lastUpdated && (
-              <div className="text-sm text-gray-500 mt-1">
-                Last updated: {formatLastUpdated(lastUpdated)}
-                {autoRefreshEnabled && (
-                  <span className="ml-2 inline-flex items-center">
-                    <div className="w-2 h-2 bg-green-500 rounded-full mr-1 animate-pulse"></div>
-                    Live
-                  </span>
-                )}
-                {refreshing && !isLoading && (
-                  <span className="ml-2 inline-flex items-center text-blue-600">
-                    <div className="w-3 h-3 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mr-1"></div>
-                    Updating...
-                  </span>
-                )}
+    <div data-theme="cobalt" className={SHELL}>
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Wishlist analytics</h1>
+          <p className="page-sub">Real-time insights into user preferences and property popularity</p>
+          {lastUpdated && (
+            <p className="page-head-meta mt-2">
+              Last updated {formatLastUpdated(lastUpdated)}
+              {autoRefreshEnabled && (
+                <>
+                  <span className="dot" aria-hidden="true" />
+                  <span>Live</span>
+                </>
+              )}
+              {refreshing && !isLoading && (
+                <>
+                  <span className="spin" aria-hidden="true" />
+                  <span>Updating…</span>
+                </>
+              )}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setAutoRefreshEnabled(!autoRefreshEnabled)}
+            aria-pressed={autoRefreshEnabled}
+            className={`chip ${autoRefreshEnabled ? 'is-active' : ''}`}
+          >
+            Auto-refresh {autoRefreshEnabled ? 'on' : 'off'}
+          </button>
+          <button
+            onClick={() => fetchWishlistStats(true)}
+            disabled={refreshing}
+            className="btn"
+          >
+            {refreshing ? <span className="spin" aria-hidden="true" /> : <FaClock aria-hidden="true" />}
+            Refresh
+          </button>
+          <button onClick={exportAnalytics} className="btn btn--primary">
+            <FaDownload aria-hidden="true" />
+            Export CSV
+          </button>
+          <button
+            onClick={migrateLegacyData}
+            disabled={migrating}
+            className="btn"
+            title="Migrate any legacy RTDB wishlist data to Firestore"
+          >
+            {migrating ? <span className="spin" aria-hidden="true" /> : <FaBolt aria-hidden="true" />}
+            Migrate data
+          </button>
+        </div>
+      </header>
+
+      {migrationResult && (
+        <div className="cobalt-success">
+          <FaCheck aria-hidden="true" />
+          <p>
+            Migration complete: {migrationResult.usersMigrated} users, {migrationResult.itemsMigrated} items migrated to Firestore.
+          </p>
+        </div>
+      )}
+
+      {error && (
+        <div className="cobalt-error cobalt-error--banner">{error}</div>
+      )}
+
+      {/* Overview statistics */}
+      <div className="stat-grid">
+        {statCards.map((card) => (
+          <div key={card.label} className="panel stat">
+            <p className="stat-label">
+              {card.icon}
+              {card.label}
+            </p>
+            <p className="stat-value">{card.value}</p>
+            <p className="stat-foot">{card.foot}</p>
+            {card.share !== null && (
+              <div className="stat-meter" aria-hidden="true">
+                <span style={{ width: `${card.share}%` }} />
               </div>
             )}
           </div>
-          <div className="flex space-x-3">
-            <div className="flex items-center space-x-2">
-              <label className="text-sm text-gray-600">Auto-refresh:</label>
-              <button
-                onClick={() => setAutoRefreshEnabled(!autoRefreshEnabled)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                  autoRefreshEnabled ? 'bg-blue-600' : 'bg-gray-300'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    autoRefreshEnabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
+        ))}
+      </div>
+
+      {/* Distributions */}
+      <div className="chart-pair">
+        <section className="panel">
+          <header className="panel-head">
+            <FaStar className="panel-icon" size={16} aria-hidden="true" />
+            <div>
+              <h2 className="panel-title">Wishlist priority distribution</h2>
+              <p className="panel-sub">Saves by priority tier</p>
             </div>
-            <button
-              onClick={() => fetchWishlistStats(true)}
-              disabled={refreshing}
-              className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50"
-            >
-              {refreshing ? (
-                <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin mr-2"></div>
-              ) : (
-                <FaClock className="mr-2" />
-              )}
-              Refresh
-            </button>
-            <button
-              onClick={exportAnalytics}
-              className="inline-flex items-center px-4 py-2 border border-blue-300 rounded-md shadow-sm text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100"
-            >
-              <FaDownload className="mr-2" />
-              Export CSV
-            </button>
-            <button
-              onClick={migrateLegacyData}
-              disabled={migrating}
-              className="inline-flex items-center px-4 py-2 border border-purple-300 rounded-md shadow-sm text-sm font-medium text-purple-700 bg-purple-50 hover:bg-purple-100 disabled:opacity-50"
-              title="Migrate any legacy RTDB wishlist data to Firestore"
-            >
-              {migrating ? (
-                <div className="w-4 h-4 border-2 border-purple-400 border-t-transparent rounded-full animate-spin mr-2"></div>
-              ) : (
-                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
-                </svg>
-              )}
-              Migrate Data
-            </button>
+          </header>
+          <ul className="legend">
+            {priorityRows.map((row) => (
+              <li key={row.label} className="legend-row">
+                <span
+                  className="legend-dot"
+                  aria-hidden="true"
+                  style={{ background: `var(${PRIORITY_DOTS[row.label.split(' ')[0]]})` }}
+                />
+                <span className="legend-label">{row.label}</span>
+                <span className="legend-value">{row.count}</span>
+                <span className="badge">
+                  {safePercent(row.count, stats.totalWishlistItems)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="panel">
+          <header className="panel-head">
+            <FaUsers className="panel-icon" size={16} aria-hidden="true" />
+            <div>
+              <h2 className="panel-title">User engagement distribution</h2>
+              <p className="panel-sub">Users grouped by wishlist size</p>
+            </div>
+          </header>
+          <ul className="legend">
+            {engagementRows.map(([range, count], i) => (
+              <li key={range} className="legend-row">
+                <span
+                  className="legend-dot"
+                  aria-hidden="true"
+                  style={{ background: `var(${DOTS[i % DOTS.length]})` }}
+                />
+                <span className="legend-label">{range} items</span>
+                <span className="legend-value">{count}</span>
+                <span className="badge">
+                  {safePercent(count, stats.usersWithWishlists)}% of users
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      {/* Activity */}
+      <section className="panel mb-6">
+        <header className="panel-head">
+          <FaChartBar className="panel-icon" size={16} aria-hidden="true" />
+          <div>
+            <h2 className="panel-title">Wishlist activity</h2>
+            <p className="panel-sub">Add and remove actions today, with the last hour in context</p>
           </div>
         </header>
+        <div className="quick-stats">
+          {todayMetrics.map((metric) => (
+            <div key={metric.label} className="quick-stat">
+              <p className="quick-stat-value">{metric.value}</p>
+              <p className="quick-stat-label">Today · {metric.label}</p>
+            </div>
+          ))}
+        </div>
+        <h3 className="detail-heading mt-6">Last hour</h3>
+        <div className="quick-stats">
+          {lastHourMetrics.map((metric) => (
+            <div key={metric.label} className="quick-stat">
+              <p className="quick-stat-value">{metric.value}</p>
+              <p className="quick-stat-label">{metric.label}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
-        {migrationResult && (
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-            <p className="text-sm text-green-800">
-              Migration complete: {migrationResult.usersMigrated} users, {migrationResult.itemsMigrated} items migrated to Firestore.
+      {/* Top properties and most active users */}
+      <div className="chart-pair">
+        <section className="panel panel--flush">
+          <div className="p-5 border-b border-gray-200">
+            <h2 className="panel-title">Top wishlisted properties</h2>
+            <p className="panel-sub">Ranked by number of saves</p>
+          </div>
+          {stats.topWishlistedProperties.length === 0 ? (
+            <div className="empty p-6">
+              <FaFire size={24} aria-hidden="true" />
+              <p className="empty-title">No wishlisted properties yet</p>
+              <p className="empty-hint">Properties will appear here as users save them</p>
+            </div>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table data-table--compact">
+                <thead>
+                  <tr>
+                    <th className="w-12">#</th>
+                    <th>Property</th>
+                    <th className="hide-sm">Price</th>
+                    <th className="is-right">Saved</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.topWishlistedProperties.slice(0, 5).map((property, index) => (
+                    <tr key={property.propertyId}>
+                      <td>
+                        <span className="badge">{index + 1}</span>
+                      </td>
+                      <td>
+                        <div className="identity">
+                          <div className="admin-avatar">
+                            <FaFire aria-hidden="true" />
+                          </div>
+                          <div className="identity-text">
+                            <p className="identity-name">
+                              {property.property?.title || `Property ${property.propertyId}`}
+                            </p>
+                            <p className="identity-mail">
+                              {property.property?.location || 'Unknown location'} · {property.property?.type || 'Property'}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hide-sm nowrap">
+                        <span className="cell-value">
+                          {property.property?.price ? formatPrice(property.property.price) : '—'}
+                        </span>
+                      </td>
+                      <td className="is-right">
+                        <span className="badge badge--accent">
+                          <FaHeart aria-hidden="true" />
+                          {property.count}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {stats.topWishlistedProperties.length > 5 && (
+            <p className="page-count px-5 py-3">
+              And {stats.topWishlistedProperties.length - 5} more properties…
             </p>
-          </div>
-        )}
+          )}
+        </section>
 
-        {/* Overview Statistics */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white p-6 rounded-lg shadow-sm border">
-            <div className="flex items-center">
-              <div className="p-3 bg-blue-100 rounded-lg">
-                <FaUsers className="text-blue-600 text-xl" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm text-gray-600">Total Users</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.totalUsers}</p>
-                <p className="text-xs text-gray-500">
-                  {stats.usersWithWishlists} with wishlists ({safePercent(stats.usersWithWishlists, stats.totalUsers)}%)
-                </p>
-              </div>
-            </div>
+        <section className="panel panel--flush">
+          <div className="p-5 border-b border-gray-200">
+            <h2 className="panel-title">Most active users</h2>
+            <p className="panel-sub">Ranked by wishlist size</p>
           </div>
-
-          <div className="bg-white p-6 rounded-lg shadow-sm border">
-            <div className="flex items-center">
-              <div className="p-3 bg-red-100 rounded-lg">
-                <FaHeart className="text-red-600 text-xl" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm text-gray-600">Total Wishlist Items</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.totalWishlistItems}</p>
-                <p className="text-xs text-gray-500">
-                  Avg {stats.averageWishlistSize} per user
-                </p>
-              </div>
+          {stats.userEngagementMetrics.mostActiveUsers.length === 0 ? (
+            <div className="empty p-6">
+              <FaUsers size={24} aria-hidden="true" />
+              <p className="empty-title">No user activity yet</p>
+              <p className="empty-hint">Engaged users will appear here</p>
             </div>
-          </div>
-
-          <div className="bg-white p-6 rounded-lg shadow-sm border">
-            <div className="flex items-center">
-              <div className="p-3 bg-yellow-100 rounded-lg">
-                <FaStar className="text-yellow-600 text-xl" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm text-gray-600">High Priority Items</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.wishlistsByPriority.high}</p>
-                <p className="text-xs text-gray-500">
-                  {safePercent(stats.wishlistsByPriority.high, stats.totalWishlistItems)}% of total
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white p-6 rounded-lg shadow-sm border">
-            <div className="flex items-center">
-              <div className="p-3 bg-green-100 rounded-lg">
-                <FaArrowUp className="text-green-600 text-xl" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm text-gray-600">Engagement Rate</p>
-                <p className="text-2xl font-bold text-gray-900">
-                  {safePercent(stats.usersWithWishlists, stats.totalUsers)}%
-                </p>
-                <p className="text-xs text-gray-500">
-                  Users with active wishlists
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Priority Distribution */}
-        <div className="bg-white p-6 rounded-lg shadow-sm border">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">Wishlist Priority Distribution</h3>
-          <div className="grid grid-cols-3 gap-4">
-            <div className="text-center p-4 bg-red-50 rounded-lg">
-              <div className="text-2xl font-bold text-red-600">{stats.wishlistsByPriority.high}</div>
-              <div className="text-sm text-red-800">High Priority</div>
-              <div className="text-xs text-gray-600 mt-1">
-                {safePercent(stats.wishlistsByPriority.high, stats.totalWishlistItems)}%
-              </div>
-            </div>
-            <div className="text-center p-4 bg-yellow-50 rounded-lg">
-              <div className="text-2xl font-bold text-yellow-600">{stats.wishlistsByPriority.medium}</div>
-              <div className="text-sm text-yellow-800">Medium Priority</div>
-              <div className="text-xs text-gray-600 mt-1">
-                {safePercent(stats.wishlistsByPriority.medium, stats.totalWishlistItems)}%
-              </div>
-            </div>
-            <div className="text-center p-4 bg-green-50 rounded-lg">
-              <div className="text-2xl font-bold text-green-600">{stats.wishlistsByPriority.low}</div>
-              <div className="text-sm text-green-800">Low Priority</div>
-              <div className="text-xs text-gray-600 mt-1">
-                {safePercent(stats.wishlistsByPriority.low, stats.totalWishlistItems)}%
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Top Properties and User Engagement */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Top Wishlisted Properties */}
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-medium text-gray-900">Top Wishlisted Properties</h3>
-                <FaFire className="text-orange-500" />
-              </div>
-            </div>
-            <div className="p-6">
-              <div className="space-y-4">
-                {stats.topWishlistedProperties.slice(0, 5).map((property, index) => (
-                  <div key={property.propertyId} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <div className="flex items-center space-x-3">
-                      <div className="flex-shrink-0">
-                        <div className="w-8 h-8 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-sm font-bold">
-                          {index + 1}
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table data-table--compact">
+                <thead>
+                  <tr>
+                    <th className="w-12">#</th>
+                    <th>User</th>
+                    <th className="is-right">Saved</th>
+                    <th className="is-right">View</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.userEngagementMetrics.mostActiveUsers.slice(0, 5).map((user, index) => (
+                    <tr key={user.userId}>
+                      <td>
+                        <span className="badge">{index + 1}</span>
+                      </td>
+                      <td>
+                        <div className="identity">
+                          <div className="admin-avatar">
+                            <FaUsers aria-hidden="true" />
+                          </div>
+                          <div className="identity-text">
+                            <p className="identity-name">{user.userName || 'Anonymous User'}</p>
+                            <p className="identity-mail">
+                              {user.userEmail && !user.userEmail.includes('@system.local')
+                                ? user.userEmail
+                                : `${user.userName?.toLowerCase().replace(/\s+/g, '.') || 'user'}@verified.user`}
+                            </p>
+                            <p className="identity-id">ID: {user.userId.substring(0, 12)}…</p>
+                          </div>
                         </div>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 truncate">
-                          {property.property?.title || `Property ${property.propertyId}`}
-                        </p>
-                        <p className="text-xs text-gray-500 truncate">
-                          {property.property?.location || 'Unknown Location'} • {property.property?.type || 'Property'}
-                        </p>
-                        {property.property?.price && (
-                          <p className="text-xs text-green-600 font-medium">
-                            {formatPrice(property.property.price)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                        <FaHeart className="mr-1" />
-                        {property.count}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {stats.topWishlistedProperties.length > 5 && (
-                <div className="mt-4 text-center">
-                  <p className="text-sm text-gray-500">
-                    And {stats.topWishlistedProperties.length - 5} more properties...
-                  </p>
-                </div>
-              )}
+                      </td>
+                      <td className="is-right">
+                        <span className="badge badge--accent">
+                          <FaHeart aria-hidden="true" />
+                          {user.wishlistCount}
+                        </span>
+                      </td>
+                      <td className="is-right">
+                        <Link
+                          href={`/admin/users/${user.userId}?tab=wishlist`}
+                          className="icon-link"
+                          title="View user's wishlist"
+                          aria-label={`View ${user.userName || 'user'}'s wishlist`}
+                        >
+                          <FaEye aria-hidden="true" />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
-
-          {/* Most Active Users */}
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-medium text-gray-900">Most Active Users</h3>
-                <FaStar className="text-yellow-500" />
-              </div>
-            </div>
-            <div className="p-6">
-              <div className="space-y-4">
-                {stats.userEngagementMetrics.mostActiveUsers.slice(0, 5).map((user, index) => (
-                  <div key={user.userId} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <div className="flex items-center space-x-3">
-                      <div className="flex-shrink-0">
-                        <div className="w-8 h-8 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center text-sm font-bold">
-                          {index + 1}
-                        </div>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900">
-                          {user.userName || 'Anonymous User'}
-                        </p>
-                        <div className="flex items-center space-x-2 mt-1">
-                          <p className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">
-                            {user.userEmail && !user.userEmail.includes('@system.local') 
-                              ? user.userEmail 
-                              : `${user.userName?.toLowerCase().replace(/\s+/g, '.') || 'user'}@verified.user`
-                            }
-                          </p>
-                        </div>
-                        <p className="text-xs text-gray-400 font-mono mt-1">
-                          ID: {user.userId.substring(0, 12)}...
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
-                        <FaHeart className="mr-1" />
-                        {user.wishlistCount}
-                      </span>
-                      <Link
-                        href={`/admin/users/${user.userId}?tab=wishlist`}
-                        className="text-blue-600 hover:text-blue-800"
-                        title="View User's Wishlist"
-                      >
-                        <FaEye />
-                      </Link>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* User Engagement Distribution */}
-        <div className="bg-white p-6 rounded-lg shadow-sm border">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">User Engagement Distribution</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {Object.entries(stats.userEngagementMetrics.engagementDistribution).map(([range, count]) => (
-              <div key={range} className="text-center p-4 rounded-lg border">
-                <div className="text-2xl font-bold text-gray-900">{count}</div>
-                <div className="text-sm text-gray-600">{range} items</div>
-                <div className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium mt-2 ${getEngagementColor(range)}`}>
-                  {safePercent(count, stats.usersWithWishlists)}% of users
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Real-Time Metrics */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Today's Activity */}
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <FaBolt className="text-yellow-500" />
-                  <h3 className="text-lg font-medium text-gray-900">Today's Activity</h3>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
-                  <span className="text-xs text-gray-500">Live</span>
-                </div>
-              </div>
-            </div>
-            <div className="p-6">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="text-center p-4 bg-blue-50 rounded-lg">
-                  <div className="text-2xl font-bold text-blue-600">{stats.activityTrends.totalActivitiesToday}</div>
-                  <div className="text-sm text-blue-800">Total Activities</div>
-                </div>
-                <div className="text-center p-4 bg-green-50 rounded-lg">
-                  <div className="text-2xl font-bold text-green-600">{stats.activityTrends.addActionsToday}</div>
-                  <div className="text-sm text-green-800">Properties Added</div>
-                </div>
-                <div className="text-center p-4 bg-red-50 rounded-lg">
-                  <div className="text-2xl font-bold text-red-600">{stats.activityTrends.removeActionsToday}</div>
-                  <div className="text-sm text-red-800">Properties Removed</div>
-                </div>
-              </div>
-              
-              <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-                <h4 className="text-sm font-medium text-gray-900 mb-3">Last Hour Activity</h4>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div>
-                    <div className="text-lg font-bold text-purple-600">{stats.realTimeMetrics.activeUsersLastHour}</div>
-                    <div className="text-xs text-gray-600">Active Users</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-bold text-green-600">{stats.realTimeMetrics.propertiesAddedLastHour}</div>
-                    <div className="text-xs text-gray-600">Added</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-bold text-red-600">{stats.realTimeMetrics.propertiesRemovedLastHour}</div>
-                    <div className="text-xs text-gray-600">Removed</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Popular Property Types */}
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b">
-              <h3 className="text-lg font-medium text-gray-900">Popular Property Types</h3>
-            </div>
-            <div className="p-6">
-              <div className="space-y-3">
-                {stats.realTimeMetrics.popularPropertyTypes.slice(0, 6).map((type, index) => (
-                  <div key={type.type} className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-6 h-6 bg-gradient-to-r from-blue-400 to-purple-500 rounded text-white text-xs flex items-center justify-center font-bold">
-                        {index + 1}
-                      </div>
-                      <span className="text-sm font-medium text-gray-900">{type.type}</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-sm text-gray-600">{type.count}</span>
-                      <div className="w-16 bg-gray-200 rounded-full h-2">
-                        <div 
-                          className="bg-blue-600 h-2 rounded-full" 
-                          style={{ width: `${type.percentage}%` }}
-                        ></div>
-                      </div>
-                      <span className="text-xs text-gray-500 w-8">{type.percentage}%</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Location Trends and Daily Activity */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Location Trends */}
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b">
-              <div className="flex items-center space-x-2">
-                <FaMapMarkerAlt className="text-green-500" />
-                <h3 className="text-lg font-medium text-gray-900">Top Locations</h3>
-              </div>
-            </div>
-            <div className="p-6">
-              <div className="space-y-3">
-                {stats.realTimeMetrics.locationTrends.slice(0, 6).map((location, index) => (
-                  <div key={location.location} className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-6 h-6 bg-gradient-to-r from-green-400 to-blue-500 rounded text-white text-xs flex items-center justify-center font-bold">
-                        {index + 1}
-                      </div>
-                      <span className="text-sm font-medium text-gray-900 truncate">{location.location}</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-sm text-gray-600">{location.count}</span>
-                      <div className="w-16 bg-gray-200 rounded-full h-2">
-                        <div 
-                          className="bg-green-600 h-2 rounded-full" 
-                          style={{ width: `${location.percentage}%` }}
-                        ></div>
-                      </div>
-                      <span className="text-xs text-gray-500 w-8">{location.percentage}%</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* 7-Day Activity Trend */}
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b">
-              <h3 className="text-lg font-medium text-gray-900">7-Day Activity Trend</h3>
-            </div>
-            <div className="p-6">
-              <div className="space-y-3">
-                {stats.activityTrends.dailyActivityTrend.map((day) => (
-                  <div key={day.date} className="flex items-center justify-between py-2">
-                    <div className="flex items-center space-x-3">
-                      <span className="text-sm font-medium text-gray-900 w-20">
-                        {new Date(day.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-4">
-                      <div className="flex items-center space-x-2">
-                        <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                        <span className="text-xs text-gray-600">{day.adds}</span>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <div className="w-2 h-2 bg-red-500 rounded-full"></div>
-                        <span className="text-xs text-gray-600">{day.removes}</span>
-                      </div>
-                      <span className="text-sm font-medium text-gray-900 w-8">{day.totalActivities}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-4 pt-4 border-t border-gray-200">
-                <div className="flex items-center justify-center space-x-6 text-xs text-gray-600">
-                  <div className="flex items-center space-x-1">
-                    <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                    <span>Added</span>
-                  </div>
-                  <div className="flex items-center space-x-1">
-                    <div className="w-2 h-2 bg-red-500 rounded-full"></div>
-                    <span>Removed</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Recent Activity */}
-        {stats.recentActivity.length > 0 && (
-          <div className="bg-white rounded-lg shadow-sm border">
-            <div className="p-6 border-b">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <FaUserClock className="text-blue-500" />
-                  <h3 className="text-lg font-medium text-gray-900">Recent Wishlist Activity</h3>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                  <span className="text-xs text-gray-500">Real-time</span>
-                </div>
-              </div>
-            </div>
-            <div className="p-6">
-              <div className="space-y-4">
-                {stats.recentActivity.slice(0, 10).map((activity, index) => (
-                  <div key={index} className="flex items-center justify-between py-3 px-4 bg-gray-50 rounded-lg border-l-4 border-l-blue-500">
-                    <div className="flex items-center space-x-4 flex-1">
-                      <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${
-                        activity.action === 'add' 
-                          ? 'bg-green-500 text-white' 
-                          : 'bg-red-500 text-white'
-                      }`}>
-                        <span className="text-xs font-bold">{activity.action === 'add' ? '+' : '−'}</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center space-x-2">
-                          <span className="text-sm font-medium text-gray-900">
-                            {activity.userName || 'Anonymous User'}
-                          </span>
-                          <span className="text-sm text-gray-600">
-                            {activity.action === 'add' ? 'added a property to wishlist' : 'removed a property from wishlist'}
-                          </span>
-                        </div>
-                        <div className="flex items-center space-x-2 mt-1">
-                          <span className="text-xs text-blue-600 bg-white px-2 py-1 rounded border">
-                            {activity.userEmail && !activity.userEmail.includes('@system.local') 
-                              ? activity.userEmail 
-                              : `${activity.userName?.toLowerCase().replace(/\s+/g, '.') || 'user'}@verified.user`
-                            }
-                          </span>
-                          <span className="text-xs text-gray-400">
-                            Property ID: {activity.propertyId.substring(0, 8)}...
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-xs text-gray-500 flex-shrink-0 ml-4 text-right">
-                      <div>{formatDate(activity.timestamp)}</div>
-                      <div className="text-xs text-gray-400 mt-1">
-                        {new Date(activity.timestamp).toLocaleTimeString('en-US', {
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {stats.recentActivity.length === 0 && (
-                <div className="text-center py-8">
-                  <FaUserClock className="mx-auto h-8 w-8 text-gray-400 mb-3" />
-                  <p className="text-sm text-gray-500">No recent activity to show</p>
-                  <p className="text-xs text-gray-400 mt-1">Activity will appear here as users add or remove properties</p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+          )}
+        </section>
       </div>
-    </>
+
+      {/* Types and locations */}
+      <div className="chart-pair">
+        <section className="panel">
+          <header className="panel-head">
+            <FaBolt className="panel-icon" size={16} aria-hidden="true" />
+            <div>
+              <h2 className="panel-title">Popular property types</h2>
+              <p className="panel-sub">Share of wishlist saves by type</p>
+            </div>
+          </header>
+          {stats.realTimeMetrics.popularPropertyTypes.length === 0 ? (
+            <div className="empty">
+              <FaBolt size={24} aria-hidden="true" />
+              <p className="empty-title">No type data</p>
+              <p className="empty-hint">Add properties to see the breakdown</p>
+            </div>
+          ) : (
+            <ul className="legend">
+              {stats.realTimeMetrics.popularPropertyTypes.slice(0, 6).map((type, index) => (
+                <li key={type.type} className="legend-row">
+                  <span
+                    className="legend-dot"
+                    aria-hidden="true"
+                    style={{ background: `var(${DOTS[index % DOTS.length]})` }}
+                  />
+                  <span className="legend-label">{type.type}</span>
+                  <span className="legend-value">{type.count}</span>
+                  <span className="badge">{type.percentage}%</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel">
+          <header className="panel-head">
+            <FaMapMarkerAlt className="panel-icon" size={16} aria-hidden="true" />
+            <div>
+              <h2 className="panel-title">Top locations</h2>
+              <p className="panel-sub">Share of wishlist saves by location</p>
+            </div>
+          </header>
+          {stats.realTimeMetrics.locationTrends.length === 0 ? (
+            <div className="empty">
+              <FaMapMarkerAlt size={24} aria-hidden="true" />
+              <p className="empty-title">No location data</p>
+              <p className="empty-hint">Add properties to see location trends</p>
+            </div>
+          ) : (
+            <ul className="legend">
+              {stats.realTimeMetrics.locationTrends.slice(0, 6).map((location, index) => (
+                <li key={location.location} className="legend-row">
+                  <span
+                    className="legend-dot"
+                    aria-hidden="true"
+                    style={{ background: `var(${DOTS[index % DOTS.length]})` }}
+                  />
+                  <span className="legend-label">{location.location}</span>
+                  <span className="legend-value">{location.count}</span>
+                  <span className="badge">{location.percentage}%</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* 7-day trend and recent activity */}
+      <div className="chart-pair">
+        <section className="panel panel--flush">
+          <div className="p-5 border-b border-gray-200">
+            <h2 className="panel-title">7-day activity trend</h2>
+            <p className="panel-sub">Adds and removes per day</p>
+          </div>
+          {stats.activityTrends.dailyActivityTrend.length === 0 ? (
+            <div className="empty p-6">
+              <FaClock size={24} aria-hidden="true" />
+              <p className="empty-title">No trend data</p>
+              <p className="empty-hint">Activity will appear as users save properties</p>
+            </div>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table data-table--compact">
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th className="is-right">Added</th>
+                    <th className="is-right">Removed</th>
+                    <th className="is-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.activityTrends.dailyActivityTrend.map((day) => (
+                    <tr key={day.date}>
+                      <td className="nowrap">
+                        {new Date(day.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                      </td>
+                      <td className="is-right">
+                        <span className="badge badge--accent">+{day.adds}</span>
+                      </td>
+                      <td className="is-right">
+                        <span className="badge badge--error">−{day.removes}</span>
+                      </td>
+                      <td className="is-right">
+                        <span className="num">{day.totalActivities}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="panel panel--flush">
+          <div className="p-5 border-b border-gray-200">
+            <h2 className="panel-title">Recent wishlist activity</h2>
+            <p className="panel-sub">The latest saves and removals</p>
+          </div>
+          {stats.recentActivity.length === 0 ? (
+            <div className="empty p-6">
+              <FaUserClock size={24} aria-hidden="true" />
+              <p className="empty-title">No recent activity</p>
+              <p className="empty-hint">Activity will appear here as users add or remove properties</p>
+            </div>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table data-table--compact">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Action</th>
+                    <th className="hide-sm">Property</th>
+                    <th className="is-right">When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.recentActivity.slice(0, 10).map((activity, index) => (
+                    <tr key={`${activity.userId}-${activity.propertyId}-${index}`}>
+                      <td>
+                        <div className="identity">
+                          <div className="admin-avatar">
+                            <FaUserClock aria-hidden="true" />
+                          </div>
+                          <div className="identity-text">
+                            <p className="identity-name">{activity.userName || 'Anonymous User'}</p>
+                            <p className="identity-mail">
+                              {activity.userEmail && !activity.userEmail.includes('@system.local')
+                                ? activity.userEmail
+                                : `${activity.userName?.toLowerCase().replace(/\s+/g, '.') || 'user'}@verified.user`}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={activity.action === 'add' ? 'badge badge--accent' : 'badge badge--error'}>
+                          {activity.action === 'add' ? 'Added' : 'Removed'}
+                        </span>
+                      </td>
+                      <td className="hide-sm">
+                        <span className="fid">{activity.propertyId.substring(0, 8)}…</span>
+                      </td>
+                      <td className="is-right nowrap muted-note">{formatDate(activity.timestamp)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
   );
 }

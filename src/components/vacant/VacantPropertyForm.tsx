@@ -31,9 +31,9 @@ const DISTRICTS = ['Central', 'East', 'North', 'South', 'West'];
 
 const SUB_DISTRICTS = ['Ready to Move-In', 'Future Delivery'];
 
-const HIGH_STREET_CATEGORIES = ['High-Street', 'Mall', 'IT-ITES', 'Corporate', 'Industrial'];
+const HIGH_STREET_CATEGORIES = ['High-Street', 'Mall', 'IT-ITES', 'Corporate', 'Industrial', 'Hospital', 'Institutions'];
 
-const FLOORS = ['Ground', 'Upper Ground', 'Lower Ground', 'Basement', 'First', 'Second', 'Third'];
+const FLOORS = ['Ground', 'Upper Ground', 'Lower Ground', 'Basement', 'First', 'Second', 'Third', 'Fourth', 'Fifth'];
 
 const FACING_OPTIONS = ['Main Road', 'Atrium', 'General'];
 
