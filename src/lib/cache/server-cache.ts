@@ -2,9 +2,9 @@ import { unstable_cache } from 'next/cache';
 import { getVacantProperties, getAllFranchises, getAllPlots, Property, Franchise, Plot } from '@/lib/database/firestore-properties';
 // getOptimizedData, CACHE_KEYS, CACHE_TTL, MemoryCache were removed — Firestore is the sole data source now.
 
-// Detect if we're in a build environment (Vercel build phase)
-const isBuildTime = process.env.NEXT_PHASE === 'phase-production-build' ||
-                    (process.env.VERCEL && !process.env.VERCEL_ENV);
+// NOTE: do not short-circuit to [] inside these cached functions. The result is
+// written to Next's shared data cache (tagged, reused across deployments), so an
+// empty build-time value poisons every later request until revalidateTag runs.
 
 // Cache configuration
 const CACHE_TAGS = {
@@ -25,12 +25,6 @@ const CACHE_REVALIDATE = {
  */
 export const getCachedVacantProperties = unstable_cache(
   async (): Promise<Property[]> => {
-    // During build time, return empty array to avoid Firebase initialization
-    if (isBuildTime) {
-      console.log('[Cache] Build time detected - returning empty vacant properties');
-      return [];
-    }
-
     console.log('[Cache] Fetching vacant properties with optimization...');
 
     try {
@@ -65,12 +59,6 @@ export const getCachedVacantProperties = unstable_cache(
  */
 export const getCachedFranchises = unstable_cache(
   async (): Promise<Franchise[]> => {
-    // During build time, return empty array to avoid Firebase initialization
-    if (isBuildTime) {
-      console.log('[Cache] Build time detected - returning empty franchises');
-      return [];
-    }
-
     console.log('[Cache] Fetching franchises from Firebase...');
     const franchises = await getAllFranchises();
     console.log(`[Cache] Fetched ${franchises.length} franchises`);
@@ -88,12 +76,6 @@ export const getCachedFranchises = unstable_cache(
  */
 export const getCachedPlots = unstable_cache(
   async (): Promise<Plot[]> => {
-    // During build time, return empty array to avoid Firebase initialization
-    if (isBuildTime) {
-      console.log('[Cache] Build time detected - returning empty plots');
-      return [];
-    }
-
     console.log('[Cache] Fetching plots from Firebase...');
     const plots = await getAllPlots();
     console.log(`[Cache] Fetched ${plots.length} plots`);

@@ -6,8 +6,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { type, secret } = body;
 
-    // Verify secret token for security
-    if (secret !== process.env.REVALIDATION_SECRET) {
+    // Verify secret token for security (reject when the secret is not configured too)
+    if (!process.env.REVALIDATION_SECRET || secret !== process.env.REVALIDATION_SECRET) {
       return NextResponse.json({ error: 'Invalid secret' }, { status: 401 });
     }
 
